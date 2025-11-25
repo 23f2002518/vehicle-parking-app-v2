@@ -18,6 +18,31 @@ security:
   - cookieAuth: []
 
 paths:
+  # --- System Routes ---
+  /:
+    get:
+      summary: API Health Check
+      tags: [System]
+      responses:
+        '200':
+          description: API is running
+
+  /api/test-email/{email}:
+    get:
+      summary: Test Email Configuration
+      tags: [System]
+      parameters:
+        - in: path
+          name: email
+          schema:
+            type: string
+          required: true
+      responses:
+        '200':
+          description: Email sent successfully
+        '500':
+          description: Email sending failed
+
   # --- Auth Routes ---
   /auth/login:
     post:
