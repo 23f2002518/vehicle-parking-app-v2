@@ -1,0 +1,45 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.env
+
+# Python
+venv/
+__pycache__/
+*.pyc
+instance/
+.pytest_cache/
+
+# Project Specific - Generated
+exports/
+
+# Project Specific - Guides & Scripts (Not for submission)
+ANTI_PLAGIARISM_GUIDE.md
+DEMO_GUIDE.md
+SUBMISSION_CHECKLIST.md
+VERIFICATION_GUIDE.md
+QUICK_START.md
+demo_backend_jobs.py
+verify_api.py
+debug_*.py
