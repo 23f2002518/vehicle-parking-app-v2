@@ -1,0 +1,109 @@
+openapi: 3.0.0
+info:
+  title: Vehicle Parking API
+  description: API for Vehicle Parking Management System V2
+  version: 1.0.0
+servers:
+  - url: http://localhost:5000/api
+    description: Local Development Server
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: session
+
+security:
+  - cookieAuth: []
+
+paths:
+  /auth/login:
+    post:
+      summary: User Login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Login successful
+        '401':
+          description: Invalid credentials
+
+  /auth/register:
+    post:
+      summary: User Registration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                email:
+                  type: string
+                password:
+                  type: string
+                address:
+                  type: string
+                pin_code:
+                  type: string
+      responses:
+        '201':
+          description: User registered successfully
+
+  /parking-lots:
+    get:
+      summary: Get all parking lots
+      responses:
+        '200':
+          description: List of parking lots
+
+  /user/reserve:
+    post:
+      summary: Reserve a parking spot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                lot_id:
+                  type: integer
+                vehicle_number:
+                  type: string
+      responses:
+        '201':
+          description: Reservation successful
+
+  /user/release:
+    post:
+      summary: Release a parking spot
+      responses:
+        '200':
+          description: Spot released successfully
+
+  /user/export:
+    post:
+      summary: Trigger CSV export of parking history
+      responses:
+        '202':
+          description: Export task started
+
+  /admin/parking-lots:
+    post:
+      summary: Create a new parking lot (Admin only)
+      responses:
+        '201':
+          description: Parking lot created
