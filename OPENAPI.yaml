@@ -18,9 +18,11 @@ security:
   - cookieAuth: []
 
 paths:
+  # --- Auth Routes ---
   /auth/login:
     post:
       summary: User Login
+      tags: [Auth]
       requestBody:
         required: true
         content:
@@ -41,6 +43,7 @@ paths:
   /auth/register:
     post:
       summary: User Registration
+      tags: [Auth]
       requestBody:
         required: true
         content:
@@ -62,16 +65,81 @@ paths:
         '201':
           description: User registered successfully
 
+  /auth/logout:
+    post:
+      summary: User Logout
+      tags: [Auth]
+      responses:
+        '200':
+          description: Logout successful
+
+  /auth/me:
+    get:
+      summary: Get Current User Info
+      tags: [Auth]
+      responses:
+        '200':
+          description: Current user details
+
+  # --- Public API Routes ---
   /parking-lots:
     get:
       summary: Get all parking lots
+      tags: [Public]
       responses:
         '200':
           description: List of parking lots
 
+  /parking-lots/{lot_id}/spots:
+    get:
+      summary: Get spots for a specific lot
+      tags: [Public]
+      parameters:
+        - in: path
+          name: lot_id
+          schema:
+            type: integer
+          required: true
+      responses:
+        '200':
+          description: List of spots
+
+  /search:
+    get:
+      summary: Search parking lots
+      tags: [Public]
+      parameters:
+        - in: query
+          name: q
+          schema:
+            type: string
+          required: true
+          description: Search query (name, address, pin)
+      responses:
+        '200':
+          description: Search results
+
+  /stats:
+    get:
+      summary: Get general statistics
+      tags: [Public]
+      responses:
+        '200':
+          description: Statistics data
+
+  # --- User Routes ---
+  /user/dashboard:
+    get:
+      summary: Get User Dashboard Data
+      tags: [User]
+      responses:
+        '200':
+          description: Dashboard data (active reservation, recent history)
+
   /user/reserve:
     post:
       summary: Reserve a parking spot
+      tags: [User]
       requestBody:
         required: true
         content:
@@ -90,20 +158,158 @@ paths:
   /user/release:
     post:
       summary: Release a parking spot
+      tags: [User]
       responses:
         '200':
           description: Spot released successfully
 
+  /user/history:
+    get:
+      summary: Get User Parking History
+      tags: [User]
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Paginated history
+
+  /user/summary:
+    get:
+      summary: Get User Summary (Spending, Stats)
+      tags: [User]
+      responses:
+        '200':
+          description: Summary data
+
   /user/export:
     post:
       summary: Trigger CSV export of parking history
+      tags: [User]
       responses:
         '202':
           description: Export task started
 
+  /user/export/status/{task_id}:
+    get:
+      summary: Check Export Task Status
+      tags: [User]
+      parameters:
+        - in: path
+          name: task_id
+          schema:
+            type: string
+          required: true
+      responses:
+        '200':
+          description: Task status
+
+  /user/export/download:
+    get:
+      summary: Download Exported CSV
+      tags: [User]
+      parameters:
+        - in: query
+          name: filename
+          schema:
+            type: string
+          required: true
+      responses:
+        '200':
+          description: File download
+
+  # --- Admin Routes ---
+  /admin/dashboard:
+    get:
+      summary: Get Admin Dashboard Data
+      tags: [Admin]
+      responses:
+        '200':
+          description: Admin stats and charts data
+
   /admin/parking-lots:
+    get:
+      summary: Get All Parking Lots (Admin View)
+      tags: [Admin]
+      responses:
+        '200':
+          description: List of lots
     post:
-      summary: Create a new parking lot (Admin only)
+      summary: Create a new parking lot
+      tags: [Admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                prime_location_name:
+                  type: string
+                price:
+                  type: number
+                address:
+                  type: string
+                pin_code:
+                  type: string
+                number_of_spots:
+                  type: integer
       responses:
         '201':
           description: Parking lot created
+
+  /admin/parking-lots/{lot_id}:
+    put:
+      summary: Update Parking Lot
+      tags: [Admin]
+      parameters:
+        - in: path
+          name: lot_id
+          schema:
+            type: integer
+          required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Updated successfully
+    delete:
+      summary: Delete Parking Lot
+      tags: [Admin]
+      parameters:
+        - in: path
+          name: lot_id
+          schema:
+            type: integer
+          required: true
+      responses:
+        '200':
+          description: Deleted successfully
+
+  /admin/users:
+    get:
+      summary: Get All Users
+      tags: [Admin]
+      responses:
+        '200':
+          description: List of users
+
+  /admin/parking-spots/{lot_id}:
+    get:
+      summary: Get Spots for Lot (Admin View)
+      tags: [Admin]
+      parameters:
+        - in: path
+          name: lot_id
+          schema:
+            type: integer
+          required: true
+      responses:
+        '200':
+          description: List of spots with status
