@@ -75,6 +75,7 @@ class Reservation(db.Model):
     leaving_timestamp = db.Column(db.DateTime, nullable=True)
     parking_cost = db.Column(db.Float, nullable=True)
     is_active = db.Column(db.Boolean, default=True)
+    is_paid = db.Column(db.Boolean, default=False)
     
     def to_dict(self):
         return {
@@ -85,7 +86,8 @@ class Reservation(db.Model):
             'parking_timestamp': self.parking_timestamp.isoformat() if self.parking_timestamp else None,
             'leaving_timestamp': self.leaving_timestamp.isoformat() if self.leaving_timestamp else None,
             'parking_cost': self.parking_cost,
-            'is_active': self.is_active
+            'is_active': self.is_active,
+            'is_paid': self.is_paid
         }
     
     def calculate_cost(self):

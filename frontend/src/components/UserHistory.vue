@@ -47,10 +47,13 @@
                 </span>
               </td>
               <td>
+                <span v-if="item.reservation.is_paid" class="badge bg-success">
+                  <i class="fas fa-check-circle me-1"></i>Payment Done
+                </span>
                 <button 
-                  v-if="!item.reservation.is_active" 
+                  v-else-if="!item.reservation.is_active" 
                   class="btn btn-sm btn-outline-success"
-                  @click="$router.push(`/user/payment?amount=${item.reservation.parking_cost || 0}`)"
+                  @click="$router.push(`/user/payment?amount=${item.reservation.parking_cost || 0}&reservationId=${item.reservation.id}`)"
                 >
                   <i class="fas fa-credit-card me-1"></i>Pay
                 </button>

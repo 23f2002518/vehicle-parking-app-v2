@@ -8,16 +8,42 @@ from backend.utils.timezone_utils import get_ist_now
 import csv
 import io
 import os
+import requests
+from backend.config import BaseConfig
 
 # ✅ Initialize Flask app and Celery properly
 app = create_app()
 celery = make_celery(app)
 
+def send_google_chat_message(text):
+    """Send a message to Google Chat via webhook."""
+    webhook_url = os.getenv('GOOGLE_CHAT_WEBHOOK')
+    if not webhook_url:
+        print("⚠️ GOOGLE_CHAT_WEBHOOK not configured")
+        return False
+    
+    try:
+        response = requests.post(
+            webhook_url,
+            json={'text': text},
+            headers={'Content-Type': 'application/json'}
+        )
+        if response.status_code == 200:
+            print(f"✅ Google Chat message sent")
+            return True
+        else:
+            print(f"❌ Google Chat failed: {response.status_code}")
+            return False
+    except Exception as e:
+        print(f"❌ Google Chat error: {e}")
+        return False
+
 @celery.task(name="tasks.send_daily_reminders")
 def send_daily_reminders():
-    """Send daily reminders to users inactive for 7 days."""
+    """Send daily reminders to Google Chat for users inactive for 7 days."""
     week_ago = get_ist_now() - timedelta(days=7)
 
+    # Get inactive users (haven't visited in 7 days)
     inactive_users = (
         db.session.query(User)
         .filter(
@@ -30,21 +56,44 @@ def send_daily_reminders():
         )
         .all()
     )
-
-    for user in inactive_users:
-        send_email(
-            to=user.email,
-            subject="Parking Reminder",
-            body=(
-                f"Hello {user.name},\n\n"
-                "You haven't visited the Parking App recently.\n"
-                "If you need parking, please book a spot.\n\n"
-                "- Vehicle Parking App"
-            )
-        )
-        print(f"📧 Reminder sent to {user.email}")
-
-    return f"Sent reminders to {len(inactive_users)} users."
+    
+    # Check for new parking lots created in the last day
+    yesterday = get_ist_now() - timedelta(days=1)
+    new_lots = ParkingLot.query.filter(
+        ParkingLot.created_at >= yesterday
+    ).all()
+    
+    # Build Google Chat message
+    if len(inactive_users) > 0 or len(new_lots) > 0:
+        message = "🚗 *Daily Parking Reminder*\n\n"
+        
+        # Add new parking lots section
+        if len(new_lots) > 0:
+            message += f"🆕 *{len(new_lots)} New Parking Lot(s) Available!*\n"
+            for lot in new_lots:
+                message += f"• {lot.prime_location_name} - {lot.number_of_spots} spots @ ₹{lot.price}/hr\n"
+            message += "\n"
+        
+        # Add inactive users section
+        if len(inactive_users) > 0:
+            message += f"👥 *{len(inactive_users)} Inactive User(s)*\n"
+            message += "The following users haven't visited in 7 days:\n\n"
+            
+            user_list = "\n".join([f"• {u.name} ({u.email})" for u in inactive_users[:15]])
+            if len(inactive_users) > 15:
+                user_list += f"\n... and {len(inactive_users) - 15} more"
+            
+            message += user_list + "\n\n"
+            message += "💡 _Please book a parking spot if needed!_"
+        
+        # Send to Google Chat
+        send_google_chat_message(message)
+        print(f"📱 Google Chat reminder sent for {len(inactive_users)} users and {len(new_lots)} new lots")
+        
+        return f"Sent reminder to Google Chat: {len(inactive_users)} users, {len(new_lots)} new lots"
+    else:
+        print("✅ No inactive users or new lots - no reminder sent")
+        return "No reminders needed"
 
 
 @celery.task(name="tasks.generate_monthly_reports")

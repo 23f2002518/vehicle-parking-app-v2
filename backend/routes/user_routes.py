@@ -144,6 +144,29 @@ def release_spot():
         'reservation': active_reservation.to_dict()
     }), 200
 
+@user_bp.route('/pay/<int:reservation_id>', methods=['POST'])
+@regular_user_required
+def pay_reservation(reservation_id):
+    reservation = Reservation.query.get_or_404(reservation_id)
+    
+    if reservation.user_id != current_user.id:
+        return jsonify({'error': 'Unauthorized'}), 403
+        
+    if reservation.is_active:
+        return jsonify({'error': 'Cannot pay for active reservation. Release spot first.'}), 400
+        
+    if reservation.is_paid:
+        return jsonify({'error': 'Reservation already paid'}), 400
+        
+    # Mark as paid
+    reservation.is_paid = True
+    db.session.commit()
+    
+    return jsonify({
+        'message': 'Payment successful',
+        'reservation': reservation.to_dict()
+    }), 200
+
 @user_bp.route('/history', methods=['GET'])
 @regular_user_required
 def get_history():
@@ -278,11 +301,15 @@ def download_export():
     if not filename:
         return jsonify({'error': 'Filename required'}), 400
         
-    # Security check: ensure file is in exports directory
-    filepath = os.path.abspath(filename)
-    if not filepath.startswith(os.path.abspath("exports")):
-         return jsonify({'error': 'Invalid file path'}), 403
-         
+    # Security: Ensure we only look in the exports directory
+    # Strip any path components provided by the user
+    safe_filename = os.path.basename(filename)
+    
+    # Construct the absolute path to the file in the exports directory
+    exports_dir = os.path.abspath(os.path.join(os.getcwd(), "exports"))
+    filepath = os.path.join(exports_dir, safe_filename)
+    
+    # Verify the file exists
     if not os.path.exists(filepath):
         return jsonify({'error': 'File not found'}), 404
         

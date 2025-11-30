@@ -95,12 +95,22 @@ export default {
   methods: {
     async processPayment() {
       this.loading = true
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 2000))
-      
-      this.loading = false
-      this.$emit('message', 'Payment successful! Thank you.', 'success')
-      this.$router.push('/user/history')
+      try {
+        const reservationId = this.$route.query.reservationId
+        if (!reservationId) {
+           // Fallback if no ID provided
+           await new Promise(resolve => setTimeout(resolve, 1000))
+        } else {
+           await this.$http.post(`/api/user/pay/${reservationId}`)
+        }
+        
+        this.loading = false
+        this.$emit('message', 'Payment successful! Thank you.', 'success')
+        this.$router.push('/user/history')
+      } catch (error) {
+        this.loading = false
+        this.$emit('message', error.response?.data?.error || 'Payment failed', 'danger')
+      }
     }
   }
 }
