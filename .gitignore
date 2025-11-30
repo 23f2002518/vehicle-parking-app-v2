@@ -43,3 +43,6 @@ QUICK_START.md
 demo_backend_jobs.py
 verify_api.py
 debug_*.py
+
+# Dev Scripts
+dev_scripts/
