@@ -8,8 +8,9 @@ Flask-Migrate==4.0.5
 Werkzeug==2.3.7
 Flask-CORS==4.0.0
 Flask-Caching==2.1.0
-redis==5.0.1
+redis==4.6.0
 celery==5.3.4
 pytz==2024.1
 python-dotenv==1.0.0
 Flask-Mail==0.9.1
+requests==2.31.0
