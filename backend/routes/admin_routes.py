@@ -5,6 +5,22 @@ from backend.models.user import User
 from backend.models.parking import ParkingLot, ParkingSpot, Reservation
 from datetime import datetime
 from sqlalchemy import func
+from backend.utils.cache_utils import (
+    clear_parking_lots_cache,
+    clear_parking_spots_cache,
+    clear_all_spots_cache,
+    get_cached_admin_dashboard,
+    cache_admin_dashboard,
+    clear_admin_dashboard_cache,
+    get_cached_admin_lots,
+    cache_admin_lots,
+    get_cached_admin_users,
+    cache_admin_users,
+    clear_admin_users_cache,
+    get_cached_admin_spots,
+    cache_admin_spots,
+    clear_all_admin_cache
+)
 
 admin_bp = Blueprint('admin', __name__)
 
@@ -19,6 +35,11 @@ def admin_required(f):
 @admin_bp.route('/dashboard', methods=['GET'])
 @admin_required
 def dashboard():
+    # Try cache first
+    cached_data = get_cached_admin_dashboard()
+    if cached_data:
+        return jsonify(cached_data), 200
+    
     # Get overall stats
     total_lots = ParkingLot.query.count()
     total_spots = ParkingSpot.query.count()
@@ -43,7 +64,7 @@ def dashboard():
             'lot': lot.to_dict()
         })
     
-    return jsonify({
+    result = {
         'stats': {
             'total_lots': total_lots,
             'total_spots': total_spots,
@@ -52,13 +73,28 @@ def dashboard():
             'total_users': total_users
         },
         'recent_reservations': reservations_data
-    }), 200
+    }
+    
+    # Cache the result
+    cache_admin_dashboard(result)
+    
+    return jsonify(result), 200
 
 @admin_bp.route('/parking-lots', methods=['GET'])
 @admin_required
 def get_parking_lots():
+    # Try cache first
+    cached_data = get_cached_admin_lots()
+    if cached_data:
+        return jsonify(cached_data), 200
+    
     lots = ParkingLot.query.all()
-    return jsonify([lot.to_dict() for lot in lots]), 200
+    result = [lot.to_dict() for lot in lots]
+    
+    # Cache the result
+    cache_admin_lots(result)
+    
+    return jsonify(result), 200
 
 @admin_bp.route('/parking-lots', methods=['POST'])
 @admin_required
@@ -86,6 +122,10 @@ def create_parking_lot():
         db.session.add(spot)
     
     db.session.commit()
+    
+    # Invalidate all relevant caches
+    clear_parking_lots_cache()
+    clear_admin_dashboard_cache()
     
     return jsonify({'message': 'Parking lot created successfully', 'lot': lot.to_dict()}), 201
 
@@ -126,6 +166,12 @@ def update_parking_lot(lot_id):
         lot.number_of_spots = new_spots
     
     db.session.commit()
+    
+    # Invalidate all relevant caches
+    clear_parking_lots_cache()
+    clear_parking_spots_cache(lot_id)
+    clear_admin_dashboard_cache()
+    
     return jsonify({'message': 'Parking lot updated successfully', 'lot': lot.to_dict()}), 200
 
 @admin_bp.route('/parking-lots/<int:lot_id>', methods=['DELETE'])
@@ -156,17 +202,37 @@ def delete_parking_lot(lot_id):
     db.session.delete(lot)
     db.session.commit()
     
+    # Invalidate all relevant caches
+    clear_parking_lots_cache()
+    clear_parking_spots_cache(lot_id)
+    clear_admin_dashboard_cache()
+    
     return jsonify({'message': 'Parking lot deleted successfully'}), 200
 
 @admin_bp.route('/users', methods=['GET'])
 @admin_required
 def get_users():
+    # Try cache first
+    cached_data = get_cached_admin_users()
+    if cached_data:
+        return jsonify(cached_data), 200
+    
     users = User.query.filter_by(is_admin=False).all()
-    return jsonify([user.to_dict() for user in users]), 200
+    result = [user.to_dict() for user in users]
+    
+    # Cache the result
+    cache_admin_users(result)
+    
+    return jsonify(result), 200
 
 @admin_bp.route('/parking-spots/<int:lot_id>', methods=['GET'])
 @admin_required
 def get_parking_spots(lot_id):
+    # Try cache first
+    cached_data = get_cached_admin_spots(lot_id)
+    if cached_data:
+        return jsonify(cached_data), 200
+    
     lot = ParkingLot.query.get_or_404(lot_id)
     spots = ParkingSpot.query.filter_by(lot_id=lot_id).order_by(ParkingSpot.spot_number).all()
     
@@ -178,8 +244,13 @@ def get_parking_spots(lot_id):
             if reservation:
                 active_reservations[spot.id] = reservation.to_dict()
     
-    return jsonify({
+    result = {
         'lot': lot.to_dict(),
         'spots': [spot.to_dict() for spot in spots],
         'active_reservations': active_reservations
-    }), 200
+    }
+    
+    # Cache the result
+    cache_admin_spots(lot_id, result)
+    
+    return jsonify(result), 200

@@ -5,6 +5,19 @@ from backend.models.parking import ParkingLot, ParkingSpot, Reservation
 from datetime import datetime
 from sqlalchemy import func
 from backend.utils.timezone_utils import get_ist_now
+from backend.utils.cache_utils import (
+    clear_parking_spots_cache,
+    get_cached_user_dashboard,
+    cache_user_dashboard,
+    clear_user_dashboard_cache,
+    get_cached_user_history,
+    cache_user_history,
+    clear_user_history_cache,
+    get_cached_user_summary,
+    cache_user_summary,
+    clear_user_summary_cache,
+    clear_all_user_cache
+)
 
 user_bp = Blueprint('user', __name__)
 
@@ -21,6 +34,11 @@ def regular_user_required(f):
 @user_bp.route('/dashboard', methods=['GET'])
 @regular_user_required
 def dashboard():
+    # Try cache first
+    cached_data = get_cached_user_dashboard(current_user.id)
+    if cached_data:
+        return jsonify(cached_data), 200
+    
     # Get user's active reservation
     active_reservation = Reservation.query.filter_by(
         user_id=current_user.id, is_active=True
@@ -60,11 +78,16 @@ def dashboard():
             'lot': lot.to_dict()
         })
     
-    return jsonify({
+    result = {
         'active_reservation': active_reservation_data,
         'available_lots': [lot.to_dict() for lot in available_lots],
         'recent_reservations': recent_data
-    }), 200
+    }
+    
+    # Cache the result
+    cache_user_dashboard(current_user.id, result)
+    
+    return jsonify(result), 200
 
 @user_bp.route('/reserve', methods=['POST'])
 @regular_user_required
@@ -104,6 +127,10 @@ def reserve_spot():
     db.session.add(reservation)
     db.session.commit()
     
+    # Invalidate caches
+    clear_parking_spots_cache(data['lot_id'])
+    clear_all_user_cache(current_user.id)
+    
     return jsonify({
         'message': 'Parking spot reserved successfully',
         'reservation': reservation.to_dict(),
@@ -138,6 +165,10 @@ def release_spot():
     
     db.session.commit()
     
+    # Invalidate caches
+    clear_parking_spots_cache(spot.lot_id)
+    clear_all_user_cache(current_user.id)
+    
     return jsonify({
         'message': 'Parking spot released successfully',
         'cost': active_reservation.parking_cost,
@@ -162,6 +193,10 @@ def pay_reservation(reservation_id):
     reservation.is_paid = True
     db.session.commit()
     
+    # Invalidate user caches
+    clear_user_history_cache(current_user.id)
+    clear_user_summary_cache(current_user.id)
+    
     return jsonify({
         'message': 'Payment successful',
         'reservation': reservation.to_dict()
@@ -172,6 +207,11 @@ def pay_reservation(reservation_id):
 def get_history():
     page = request.args.get('page', 1, type=int)
     per_page = 10
+    
+    # Try cache first
+    cached_data = get_cached_user_history(current_user.id, page)
+    if cached_data:
+        return jsonify(cached_data), 200
     
     reservations = Reservation.query.filter_by(
         user_id=current_user.id
@@ -189,7 +229,7 @@ def get_history():
             'lot': lot.to_dict()
         })
     
-    return jsonify({
+    result = {
         'history': history_data,
         'pagination': {
             'page': reservations.page,
@@ -199,11 +239,21 @@ def get_history():
             'has_next': reservations.has_next,
             'has_prev': reservations.has_prev
         }
-    }), 200
+    }
+    
+    # Cache the result
+    cache_user_history(current_user.id, page, result)
+    
+    return jsonify(result), 200
 
 @user_bp.route('/summary', methods=['GET'])
 @regular_user_required
 def get_summary():
+    # Try cache first
+    cached_data = get_cached_user_summary(current_user.id)
+    if cached_data:
+        return jsonify(cached_data), 200
+    
     # Get user's total reservations
     total_reservations = Reservation.query.filter_by(user_id=current_user.id).count()
     
@@ -243,8 +293,7 @@ def get_summary():
         func.count().desc()
     ).limit(5).all()
     
-    
-    return jsonify({
+    result = {
         'total_reservations': total_reservations,
         'total_spending': float(total_spending),
         'monthly_data': [
@@ -260,7 +309,12 @@ def get_summary():
                 'count': lot.count
             } for lot in favorite_lots
         ]
-    }), 200
+    }
+    
+    # Cache the result
+    cache_user_summary(current_user.id, result)
+    
+    return jsonify(result), 200
 
 @user_bp.route('/export', methods=['POST'])
 @regular_user_required
