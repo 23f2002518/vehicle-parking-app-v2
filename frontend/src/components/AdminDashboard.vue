@@ -137,6 +137,67 @@
       </div>
     </div>
 
+    <!-- Registered Users Section -->
+    <div class="row mt-4">
+      <div class="col-md-12">
+        <div class="card shadow-sm">
+          <div class="card-header bg-light d-flex justify-content-between align-items-center">
+            <h5 class="mb-0"><i class="fas fa-users me-2"></i>Registered Users</h5>
+            <span class="badge bg-info">{{ allUsers.length }} Total</span>
+          </div>
+          <div class="card-body">
+            <div v-if="loadingUsers" class="text-center py-4">
+              <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+              </div>
+            </div>
+            <div v-else-if="allUsers.length === 0" class="text-center text-muted py-4">
+              <i class="fas fa-users fa-3x mb-3 opacity-25"></i>
+              <p>No registered users yet</p>
+            </div>
+            <div v-else class="table-responsive">
+              <table class="table table-hover align-middle">
+                <thead class="table-light">
+                  <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Registration Date</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="user in allUsers" :key="user.id">
+                    <td>
+                      <div class="d-flex align-items-center">
+                        <div class="bg-primary bg-opacity-10 rounded-circle p-2 me-2">
+                          <i class="fas fa-user text-primary"></i>
+                        </div>
+                        <span class="fw-bold">{{ user.name }}</span>
+                      </div>
+                    </td>
+                    <td>
+                      <i class="fas fa-envelope text-muted me-2"></i>
+                      {{ user.email }}
+                    </td>
+                    <td>
+                      <i class="fas fa-calendar text-muted me-2"></i>
+                      {{ formatDate(user.created_at) }}
+                    </td>
+                    <td>
+                      <span class="badge bg-success">
+                        <i class="fas fa-check-circle me-1"></i>
+                        Active
+                      </span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Create Parking Lot Modal -->
     <div class="modal fade" :class="{ show: showCreateLotModal }" :style="{ display: showCreateLotModal ? 'block' : 'none' }" v-if="showCreateLotModal">
       <div class="modal-dialog">
@@ -199,6 +260,8 @@ export default {
         total_users: 0
       },
       recentReservations: [],
+      allUsers: [],
+      loadingUsers: false,
       showCreateLotModal: false,
       newLot: {
         prime_location_name: '',
@@ -214,6 +277,7 @@ export default {
   },
   async mounted() {
     await this.loadDashboard()
+    await this.loadAllUsers()
     this.createCharts()
   },
   beforeUnmount() {
@@ -234,6 +298,17 @@ export default {
         }
       } catch (error) {
         this.$emit('message', 'Error loading dashboard', 'danger')
+      }
+    },
+    async loadAllUsers() {
+      this.loadingUsers = true
+      try {
+        const response = await this.$http.get('/api/admin/users')
+        this.allUsers = response.data
+      } catch (error) {
+        this.$emit('message', 'Error loading users', 'danger')
+      } finally {
+        this.loadingUsers = false
       }
     },
     createCharts() {
