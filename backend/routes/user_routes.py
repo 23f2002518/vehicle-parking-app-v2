@@ -98,15 +98,18 @@ def reserve_spot():
         return jsonify({'error': 'Lot ID and vehicle number required'}), 400
     
     # Check if user already has an active reservation
-    active_reservation = Reservation.query.filter_by(
-        user_id=current_user.id, is_active=True
-    ).first()
+    # active_reservation = Reservation.query.filter_by(
+    #     user_id=current_user.id, is_active=True
+    # ).first()
+
+    # if active_reservation:
+    #     return jsonify({'error': 'You already have an active reservation'}), 400
     
-    if active_reservation:
-        return jsonify({'error': 'You already have an active reservation'}), 400
-    
+    spot_id = data.get('spot_id')
     # Find first available spot in the selected lot
     available_spot = ParkingSpot.query.filter_by(
+        id=spot_id if spot_id else None, lot_id=data['lot_id'], status='A'
+    ).first() if spot_id else ParkingSpot.query.filter_by(
         lot_id=data['lot_id'], status='A'
     ).first()
     
@@ -126,6 +129,8 @@ def reserve_spot():
     
     db.session.add(reservation)
     db.session.commit()
+
+
     
     # Invalidate caches
     clear_parking_spots_cache(data['lot_id'])
@@ -226,7 +231,8 @@ def get_history():
         history_data.append({
             'reservation': res.to_dict(),
             'spot': spot.to_dict(),
-            'lot': lot.to_dict()
+            'lot': lot.to_dict(),
+            'ticket_count':1
         })
     
     result = {

@@ -6,16 +6,15 @@
         <h2><i class="fas fa-tachometer-alt me-2"></i>Welcome, {{ user?.name }}</h2>
       </div>
       <div class="col-md-4 text-end">
-        <button 
-          v-if="!activeReservation" 
-          class="btn btn-primary" 
-          @click="showReserveModal = true"
-        >
+        <!-- Always show Reserve button now (removed v-if) -->
+        <button class="btn btn-primary" @click="showReserveModal = true">
           <i class="fas fa-car me-2"></i>Reserve a Spot
         </button>
+        
+        <!-- Release button still shows if there's active reservation -->
         <button 
-          v-else 
-          class="btn btn-danger" 
+          v-if="activeReservation" 
+          class="btn btn-danger ms-2" 
           @click="releaseSpot"
         >
           <i class="fas fa-parking me-2"></i>Release Spot
@@ -144,6 +143,24 @@
                   </option>
                 </select>
               </div>
+              <div v-if="reserveForm.lot_id" class="mb-3">
+                <label>Select Spot (optional - will auto-assign if not selected):</label>
+                <select v-model="selectedSpotId" class="form-control">
+                  <option value="">-- Choose a spot or auto-assign --</option>
+                  <template v-if="selectedLot && selectedLot.spots">
+                    <option 
+                      v-for="spot in selectedLot.spots.filter(s => s.status === 'A')" 
+                      :key="spot.id" 
+                      :value="spot.id"
+                    >
+                      Spot #{{ spot.spot_number }}
+                    </option>
+                  </template>
+                  <option v-else disabled>Loading spots...</option>
+                </select>
+                <small class="text-muted">Debug: {{ selectedLot ? 'Lot selected' : 'No lot' }} | Spots: {{ selectedLot?.spots?.length || 0 }}</small>
+              </div>
+
               <div class="mb-3">
                 <label class="form-label">Vehicle Number</label>
                 <input 
@@ -180,10 +197,16 @@ export default {
       recentReservations: [],
       showReserveModal: false,
       reserveForm: { lot_id: '', vehicle_number: '' },
+      selectedSpotId: null,  // ADDED for spot selection
       loading: false,
       timeElapsed: '00:00:00',
       estimatedCost: '0.00',
       timer: null
+    }
+  },
+  computed: {
+    selectedLot() {
+      return this.availableLots.find(lot => lot.id === this.reserveForm.lot_id)
     }
   },
   async mounted() {
@@ -220,7 +243,12 @@ export default {
     async reserveSpot() {
       this.loading = true
       try {
-        await this.$http.post('/api/user/reserve', this.reserveForm)
+        // MODIFIED: Include spot_id if selected
+        const payload = {
+          ...this.reserveForm,
+          spot_id: this.selectedSpotId || null
+        }
+        await this.$http.post('/api/user/reserve', payload)
         this.$emit('message', 'Parking spot reserved successfully!', 'success')
         this.showReserveModal = false
         this.resetReserveForm()
@@ -246,6 +274,7 @@ export default {
     },
     resetReserveForm() {
       this.reserveForm = { lot_id: '', vehicle_number: '' }
+      this.selectedSpotId = null  // ADDED: Reset spot selection
     },
     startTimer() {
       if (this.timer) clearInterval(this.timer)

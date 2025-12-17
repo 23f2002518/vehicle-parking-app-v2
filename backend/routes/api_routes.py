@@ -21,7 +21,12 @@ def get_parking_lots():
 
     # Fetch from DB
     lots = ParkingLot.query.all()
-    result = [lot.to_dict() for lot in lots]
+    result = []
+    for lot in lots:
+        lot_data = lot.to_dict()
+        # ADDED: Include spots for dropdown
+        lot_data['spots'] = [spot.to_dict() for spot in lot.spots]
+        result.append(lot_data)
 
     # Cache for 60 seconds
     redis_client.setex("parking_lots_cache", 60, json.dumps(result))

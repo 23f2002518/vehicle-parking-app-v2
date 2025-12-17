@@ -31,6 +31,7 @@
               <th>Cost</th>
               <th>Status</th>
               <th>Actions</th>
+              <th>Ticket Count</th>
             </tr>
           </thead>
           <tbody>
@@ -58,6 +59,7 @@
                   <i class="fas fa-credit-card me-1"></i>Pay
                 </button>
               </td>
+              <td>{{item.ticket_count}}</td>
             </tr>
           </tbody>
         </table>
