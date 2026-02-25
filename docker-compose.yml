@@ -1,0 +1,99 @@
+# ── Docker Compose — full-stack local development ──────────────────────
+version: "3.9"
+
+services:
+  # ── Redis ──────────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  # ── PostgreSQL ─────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: parking
+      POSTGRES_PASSWORD: parking_secret
+      POSTGRES_DB: parking_app
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+
+  # ── Flask Backend ──────────────────────────────────────────────────
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "5000:5000"
+    environment:
+      FLASK_DEBUG: "0"
+      SECRET_KEY: change-me-to-a-real-secret-key-64-chars
+      DATABASE_URL: postgresql://parking:parking_secret@postgres:5432/parking_app
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      CORS_ORIGINS: http://localhost:3000,http://localhost
+      MAIL_SERVER: mailhog
+      MAIL_PORT: 1025
+    depends_on:
+      - redis
+      - postgres
+
+  # ── Celery Worker ──────────────────────────────────────────────────
+  celery-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: celery -A backend.celery_worker:celery worker --loglevel=info
+    environment:
+      DATABASE_URL: postgresql://parking:parking_secret@postgres:5432/parking_app
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      SECRET_KEY: change-me-to-a-real-secret-key-64-chars
+    depends_on:
+      - redis
+      - postgres
+
+  # ── Celery Beat ────────────────────────────────────────────────────
+  celery-beat:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: celery -A backend.celery_worker:celery beat --loglevel=info
+    environment:
+      DATABASE_URL: postgresql://parking:parking_secret@postgres:5432/parking_app
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      SECRET_KEY: change-me-to-a-real-secret-key-64-chars
+    depends_on:
+      - redis
+      - postgres
+
+  # ── Vue Frontend (nginx) ───────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: http://localhost:5000
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+
+  # ── MailHog (dev email catcher) ────────────────────────────────────
+  mailhog:
+    image: mailhog/mailhog
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+volumes:
+  redis_data:
+  pg_data:
