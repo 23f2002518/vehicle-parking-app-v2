@@ -4,6 +4,7 @@ from backend.models.database import db
 from backend.models.parking import ParkingLot, ParkingSpot, Reservation
 from datetime import datetime
 from sqlalchemy import func
+import bleach
 from backend.utils.timezone_utils import get_ist_now
 from backend.utils.cache_utils import (
     clear_parking_spots_cache,
@@ -96,6 +97,11 @@ def reserve_spot():
     
     if not data or not data.get('lot_id') or not data.get('vehicle_number'):
         return jsonify({'error': 'Lot ID and vehicle number required'}), 400
+
+    # Sanitise vehicle number input
+    data['vehicle_number'] = bleach.clean(str(data['vehicle_number']).strip())
+    if len(data['vehicle_number']) > 20 or len(data['vehicle_number']) < 2:
+        return jsonify({'error': 'Invalid vehicle number'}), 400
     
     # Check if user already has an active reservation
     # active_reservation = Reservation.query.filter_by(

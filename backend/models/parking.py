@@ -12,12 +12,19 @@ class ParkingLot(db.Model):
     pin_code = db.Column(db.String(20), nullable=False)
     number_of_spots = db.Column(db.Integer, nullable=False)
     created_at = db.Column(db.DateTime, default=get_ist_now)
+
+    # ── Provider ownership (nullable = admin-created legacy lots) ──────
+    provider_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    is_active = db.Column(db.Boolean, default=True)
+    description = db.Column(db.Text, nullable=True)
+    latitude = db.Column(db.Float, nullable=True)
+    longitude = db.Column(db.Float, nullable=True)
     
     # Relationship with parking spots
     spots = db.relationship('ParkingSpot', backref='parking_lot', lazy=True, cascade='all, delete-orphan')
     
     def to_dict(self):
-        return {
+        data = {
             'id': self.id,
             'prime_location_name': self.prime_location_name,
             'price': self.price,
@@ -26,8 +33,16 @@ class ParkingLot(db.Model):
             'number_of_spots': self.number_of_spots,
             'available_spots': self.count_available_spots(),
             'occupied_spots': self.count_occupied_spots(),
-            'created_at': self.created_at.isoformat() if self.created_at else None
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'provider_id': self.provider_id,
+            'is_active': self.is_active,
+            'description': self.description,
+            'latitude': self.latitude,
+            'longitude': self.longitude,
         }
+        if self.provider:
+            data['provider_name'] = self.provider.business_name or self.provider.name
+        return data
     
     def count_available_spots(self):
         """Count available parking spots"""

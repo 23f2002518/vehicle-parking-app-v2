@@ -14,3 +14,8 @@ pytz==2024.1
 python-dotenv==1.0.0
 Flask-Mail==0.9.1
 requests==2.31.0
+flask-limiter>=3.5
+bleach>=6.0
+cryptography>=42.0
+gunicorn>=22.0
+psycopg2-binary>=2.9

@@ -2,7 +2,7 @@
 # Main Flask application file - This is where we create and configure the app
 
 # Import necessary Flask modules
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 from flask_cors import CORS  # Allows frontend to talk to backend
 from flask_login import LoginManager  # Handles user login sessions
 from flask_migrate import Migrate  # For database migrations
@@ -17,14 +17,16 @@ import redis
 from backend.models.database import db, init_db
 from backend.models.user import User, create_admin_user
 
-# Import extensions (cache and mail)
-from backend.extensions import cache, mail
+# Import extensions (cache, mail, limiter)
+from backend.extensions import cache, mail, limiter
 
 # Import all our API routes (blueprints)
 from backend.routes.auth_routes import auth_bp
 from backend.routes.admin_routes import admin_bp
 from backend.routes.user_routes import user_bp
 from backend.routes.api_routes import api_bp
+from backend.routes.provider_routes import provider_bp
+from backend.routes.discover_routes import discover_bp
 
 # Import configuration settings
 from backend.config import DevelopmentConfig, ProductionConfig
@@ -42,7 +44,6 @@ def create_app(config_class=None):
 
     # Create Flask app instance
     app = Flask(__name__, instance_relative_config=False)
-    mail.init_app(app)
 
     # Choose which config to use (development or production)
     if config_class is None:
@@ -73,18 +74,42 @@ def create_app(config_class=None):
     init_db(app)
     Migrate(app, db)
     
-    # Initialize cache
+    # Initialize cache (Redis-backed, fix null warning)
     cache.init_app(app)
+
+    # Initialize mail AFTER config is fully loaded
+    mail.init_app(app)
+
+    # Initialize rate limiter
+    limiter.init_app(app)
     
     # Enable CORS so frontend can access API
-    CORS(app, supports_credentials=True, origins=["http://localhost:5173"])
+    allowed_origins = os.environ.get(
+        "CORS_ORIGINS", "http://localhost:5173"
+    ).split(",")
+    CORS(app, supports_credentials=True, origins=allowed_origins)
 
     # Check if Redis is running (optional, for caching and Celery)
     try:
         redis.from_url(app.config["REDIS_URL"]).ping()
         print("✅ Connected to Redis successfully.")
-    except:
+    except Exception:
         print("⚠️ Warning: Redis server not running or unreachable.")
+
+    # ── Security Headers ──────────────────────────────────────────────
+    @app.after_request
+    def set_security_headers(response):
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["X-XSS-Protection"] = "1; mode=block"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Strict-Transport-Security"] = (
+            "max-age=31536000; includeSubDomains"
+        )
+        response.headers["Cache-Control"] = "no-store"
+        # Remove server header
+        response.headers.pop("Server", None)
+        return response
 
     # Setup Flask-Login for user authentication
     login_manager = LoginManager()
@@ -96,11 +121,18 @@ def create_app(config_class=None):
     def load_user(user_id):
         return User.query.get(int(user_id))
 
+    # Return JSON 401 instead of redirect for API consumers
+    @login_manager.unauthorized_handler
+    def unauthorized():
+        return jsonify({"error": "Authentication required"}), 401
+
     # Blueprints
     app.register_blueprint(auth_bp, url_prefix="/api/auth")
     app.register_blueprint(admin_bp, url_prefix="/api/admin")
     app.register_blueprint(user_bp, url_prefix="/api/user")
     app.register_blueprint(api_bp, url_prefix="/api")
+    app.register_blueprint(provider_bp, url_prefix="/api/provider")
+    app.register_blueprint(discover_bp, url_prefix="/api/discover")
 
     # Routes
     @app.route("/")
@@ -118,6 +150,10 @@ def create_app(config_class=None):
     @app.route("/api/test-email/<email>")
     def test_email(email):
         from flask_mail import Message
+        import bleach
+
+        # Sanitise the email param
+        email = bleach.clean(email)
 
         try:
             msg = Message(

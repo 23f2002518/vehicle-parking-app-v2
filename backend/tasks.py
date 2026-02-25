@@ -19,17 +19,18 @@ def send_google_chat_message(text):
     """Send a message to Google Chat via webhook."""
     webhook_url = os.getenv('GOOGLE_CHAT_WEBHOOK')
     if not webhook_url:
-        print("⚠️ GOOGLE_CHAT_WEBHOOK not configured")
+        print("⚠️ GOOGLE_CHAT_WEBHOOK not configured — skipping Google Chat notification")
         return False
     
     try:
         response = requests.post(
             webhook_url,
             json={'text': text},
-            headers={'Content-Type': 'application/json'}
+            headers={'Content-Type': 'application/json'},
+            timeout=10
         )
         if response.status_code == 200:
-            print(f"✅ Google Chat message sent")
+            print("✅ Google Chat message sent")
             return True
         else:
             print(f"❌ Google Chat failed: {response.status_code}")

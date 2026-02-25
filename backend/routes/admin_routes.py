@@ -5,6 +5,7 @@ from backend.models.user import User
 from backend.models.parking import ParkingLot, ParkingSpot, Reservation
 from datetime import datetime
 from sqlalchemy import func
+import bleach
 from backend.utils.cache_utils import (
     clear_parking_lots_cache,
     clear_parking_spots_cache,
@@ -45,7 +46,9 @@ def dashboard():
     total_spots = ParkingSpot.query.count()
     available_spots = ParkingSpot.query.filter_by(status='A').count()
     occupied_spots = ParkingSpot.query.filter_by(status='O').count()
-    total_users = User.query.filter_by(is_admin=False).count()
+    total_users = User.query.filter(User.role != 'admin').count()
+    total_providers = User.query.filter_by(role='provider').count()
+    pending_providers = User.query.filter_by(role='provider', is_verified=False).count()
     
     # Get recent reservations
     recent_reservations = db.session.query(Reservation, User, ParkingSpot, ParkingLot)\
@@ -70,7 +73,9 @@ def dashboard():
             'total_spots': total_spots,
             'available_spots': available_spots,
             'occupied_spots': occupied_spots,
-            'total_users': total_users
+            'total_users': total_users,
+            'total_providers': total_providers,
+            'pending_providers': pending_providers
         },
         'recent_reservations': reservations_data
     }
@@ -106,11 +111,11 @@ def create_parking_lot():
         return jsonify({'error': 'All fields are required'}), 400
     
     lot = ParkingLot(
-        prime_location_name=data['prime_location_name'],
-        price=data['price'],
-        address=data['address'],
-        pin_code=data['pin_code'],
-        number_of_spots=data['number_of_spots']
+        prime_location_name=bleach.clean(str(data['prime_location_name']).strip()),
+        price=float(data['price']),
+        address=bleach.clean(str(data['address']).strip()),
+        pin_code=bleach.clean(str(data['pin_code']).strip()),
+        number_of_spots=int(data['number_of_spots'])
     )
     
     db.session.add(lot)
@@ -217,7 +222,7 @@ def get_users():
     if cached_data:
         return jsonify(cached_data), 200
     
-    users = User.query.filter_by(is_admin=False).all()
+    users = User.query.filter(User.role != 'admin').all()
     result = [user.to_dict() for user in users]
     
     # Cache the result
@@ -254,3 +259,41 @@ def get_parking_spots(lot_id):
     cache_admin_spots(lot_id, result)
     
     return jsonify(result), 200
+
+
+# ── Provider Management ────────────────────────────────────────────────
+@admin_bp.route('/providers', methods=['GET'])
+@admin_required
+def list_providers():
+    status = request.args.get('status')  # 'pending' | 'verified' | None
+    q = User.query.filter_by(role='provider')
+    if status == 'pending':
+        q = q.filter_by(is_verified=False)
+    elif status == 'verified':
+        q = q.filter_by(is_verified=True)
+    providers = q.order_by(User.created_at.desc()).all()
+    return jsonify([p.to_dict() for p in providers]), 200
+
+
+@admin_bp.route('/providers/<int:user_id>/verify', methods=['POST'])
+@admin_required
+def verify_provider(user_id):
+    provider = User.query.get_or_404(user_id)
+    if provider.role != 'provider':
+        return jsonify({'error': 'User is not a provider'}), 400
+    provider.is_verified = True
+    db.session.commit()
+    clear_admin_users_cache()
+    return jsonify({'message': f'{provider.name} verified', 'user': provider.to_dict()}), 200
+
+
+@admin_bp.route('/providers/<int:user_id>/reject', methods=['POST'])
+@admin_required
+def reject_provider(user_id):
+    provider = User.query.get_or_404(user_id)
+    if provider.role != 'provider':
+        return jsonify({'error': 'User is not a provider'}), 400
+    provider.is_verified = False
+    db.session.commit()
+    clear_admin_users_cache()
+    return jsonify({'message': f'{provider.name} rejected'}), 200
